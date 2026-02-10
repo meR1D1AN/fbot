@@ -1,0 +1,23 @@
+{% extends "admin/change_list.html" %}
+
+{% block object-tools-items %}
+    {{ block.super }}
+    {% load static %}
+    <script src="{% static 'admin/js/jquery.init.js' %}"></script>
+    <li id="parsing-control" style="display: flex; align-items: center; gap: 15px; margin-top: 5px;">
+        {% if parsing_status %}
+        <div style="color: #666; font-size: 12px;">
+            <strong>Статус:</strong>
+            {% if parsing_status.is_active %}
+                <span style="color: #28a745;">● ВКЛ</span><br>
+                <a href="stop-parsing/" class="addlink">ОТКЛЮЧИТЬ АВТОМАТИЧЕСКИЙ ПАРСИНГ</a><br>
+            {% else %}
+                <span style="color: #dc3545;">● ВЫКЛ</span><br>
+                <a href="start-parsing/" class="addlink">ЗАПУСТИТЬ ПАРСИНГ</a><br>
+                {% endif %}
+            {% if parsing_status.last_run %}Прошлый запуск в {{ parsing_status.last_run|date:"H:i" }}{% else %}Парсинг не запускался{% endif %}
+            {% if parsing_status.next_run %}Следующий в {{ parsing_status.next_run|date:"H:i" }}{% endif %}
+        </div>
+        {% endif %}
+    </li>
+{% endblock %}

@@ -1,0 +1,50 @@
+[project]
+name = "pockeball"
+version = "0.0.1"
+description = "PokeBall"
+requires-python = ">=3.13"
+dependencies = [
+    "bs4>=0.0.2",
+    "celery>=5.5.3",
+    "django>=5.2.11",
+    "django-celery-beat>=2.8.1",
+    "faker>=40.4.0",
+    "feedparser>=6.0.12",
+    "gunicorn>=23.0.0",
+    "httpx>=0.28.1",
+    "kwork>=0.0.5",
+    "pre-commit>=4.5.1",
+    "psycopg[binary]>=3.2.11",
+    "python-dotenv>=1.1.1",
+    "python-upwork-oauth2>=3.2.0",
+    "redis>=6.4.0",
+    "ruff>=0.15.0",
+]
+
+[dependency-groups]
+dev = []
+
+[tool.ruff]
+line-length = 119
+exclude = [
+    ".git",
+    ".gitignore",
+    "__pycache__",
+    "__init__.py",
+    "manage.py",
+    "pyproject.toml",
+    "migrations",
+    "tests.py",
+]
+target-version = "py313"
+fix = true
+
+[tool.ruff.format]
+quote-style = "single"
+indent-style = "space"
+line-ending = "lf"
+
+[tool.ruff.lint]
+ignore = ["W293", "A003"]
+select = ["E", "F", "I", "B", "C", "A", "N", "UP"]
+mccabe.max-complexity = 12

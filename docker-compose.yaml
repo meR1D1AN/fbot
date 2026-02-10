@@ -1,0 +1,107 @@
+services:
+  db:
+    image: postgres:18.1
+    restart: unless-stopped
+    container_name: pokeball_db
+    env_file:
+      - .env.prod
+    ports:
+      - "${POSTGRES_PORT}:${POSTGRES_PORT}"
+    volumes:
+      - pokeball_pg_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      retries: 2
+      timeout: 5s
+    networks:
+      - pokeball
+
+  app:
+    build:
+      context: .
+      dockerfile: docker/api/Dockerfile
+    container_name: pokeball_app
+    ports:
+      - "${APP_PORT}:${APP_PORT}"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - pokeball_static:/app/static
+      - pokeball_media:/app/media
+    env_file:
+      - .env.prod
+    command: >
+      sh -c "uv run python3 manage.py collectstatic --noinput &&
+             uv run python3 manage.py makemigrations --noinput &&
+             uv run python3 manage.py migrate &&
+             uv run python3 manage.py runserver 0.0.0.0:${APP_PORT}"
+    networks:
+              #uv run gunicorn config.wsgi:application --bind 0.0.0.0:${APP_PORT} --workers 3 --timeout 60
+      - pokeball
+
+  celery:
+    restart: always
+    build:
+      context: .
+      dockerfile: docker/api/Dockerfile
+    container_name: pokeball_celery
+    env_file:
+      - .env.prod
+    command: uv run celery -A config worker -l info
+    volumes:
+      - pokeball_media:/app/media
+    depends_on:
+      redis:
+        condition: service_healthy
+      app:
+        condition: service_started
+    networks:
+      - pokeball
+
+  celery_beat:
+    restart: always
+    build:
+      context: .
+      dockerfile: docker/api/Dockerfile
+    container_name: pokeball_celery_beat
+    env_file:
+      - .env.prod
+    command: uv run celery -A config beat -l info
+    volumes:
+      - pokeball_media:/app/media
+    depends_on:
+      redis:
+        condition: service_healthy
+      app:
+        condition: service_started
+      celery:
+        condition: service_started
+    networks:
+      - pokeball
+
+  redis:
+    image: redis:latest
+    restart: always
+    container_name: pokeball_redis
+    command: redis-server --save 30 1 --appendonly yes
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 3s
+      timeout: 3s
+      retries: 5
+    env_file:
+      - .env.prod
+    ports:
+      - "127.0.0.1:${REDIS_PORT}:${REDIS_PORT}"
+    networks:
+      - pokeball
+
+volumes:
+  pokeball_pg_data:
+  pokeball_static:
+  pokeball_media:
+
+networks:
+  pokeball:
