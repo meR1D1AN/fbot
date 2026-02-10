@@ -100,3 +100,10 @@ class ProjectAdmin(admin.ModelAdmin):
         extra_context = extra_context or {}
         extra_context['parsing_status'] = ParsingStatus.get_instance()
         return super().changelist_view(request, extra_context)
+
+
+@admin.register(ParsingStatus)
+class ParsingStatusAdmin(admin.ModelAdmin):
+    list_display = ('id', 'is_active', 'last_run', 'next_run')
+    list_display_links = list_display
+    list_filter = ('last_run', 'next_run')

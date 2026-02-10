@@ -36,6 +36,7 @@ services:
       sh -c "uv run python3 manage.py collectstatic --noinput &&
              uv run python3 manage.py makemigrations --noinput &&
              uv run python3 manage.py migrate &&
+             uv run python3 manage.py csu &&
              uv run python3 manage.py runserver 0.0.0.0:${APP_PORT}"
     networks:
               #uv run gunicorn config.wsgi:application --bind 0.0.0.0:${APP_PORT} --workers 3 --timeout 60
