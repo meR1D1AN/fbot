@@ -32,7 +32,7 @@ exclude = [
     "__init__.py",
     "manage.py",
     "pyproject.toml",
-    "migrations",
+    "**/migrations",
     "tests.py",
     "test_*"
 ]

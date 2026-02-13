@@ -13,7 +13,7 @@ class Category(Base):
     link = models.URLField(
         verbose_name='Ссылка на RSS ленту',
         unique=True,
-        help_text='Введите уникальную ссылку на RSS ленту, при сохранении данные автоматически заполнятся',
+        help_text='При сохранении автоматически заполнит все поля',
         **NULLABLE,
     )
     category_id = models.PositiveIntegerField(verbose_name='id категории', **NULLABLE)
