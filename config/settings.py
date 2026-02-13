@@ -18,6 +18,8 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'flru',
+    'gpt',
+    'knowledge_bases',
 ]
 
 MIDDLEWARE = [
@@ -168,3 +170,5 @@ CSRF_TRUSTED_ORIGINS = [
     'http://localhost',
     'http://127.0.0.1',
 ]
+
+OPENAI_API_KEY = os.getenv('OPENAI_API_KEY')

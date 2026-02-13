@@ -1,21 +1,16 @@
+import logging
+
 from django.contrib import admin, messages
-from django.http import HttpResponseRedirect
-from django.urls import path
+from django.http import HttpResponseRedirect, JsonResponse
+from django.shortcuts import get_object_or_404
+from django.urls import path, reverse
+from django.utils.html import format_html
 
-from flru.models import Category, ParsingStatus, Project, SubCategory
+from flru.models import Category, ParsingStatus, Project
 from flru.tasks import start_periodic_parsing, stop_periodic_parsing
+from gpt.services import OpenAIService
 
-
-@admin.register(Category)
-class CategoryAdmin(admin.ModelAdmin):
-    list_display = ('id', 'title')
-    list_display_links = list_display
-
-
-@admin.register(SubCategory)
-class SubCategoryAdmin(admin.ModelAdmin):
-    list_display = ('id', 'title', 'category')
-    list_display_links = list_display
+logger = logging.getLogger(__name__)
 
 
 @admin.register(Project)
@@ -23,17 +18,29 @@ class ProjectAdmin(admin.ModelAdmin):
     list_display = (
         'id',
         'title',
-        'link',
+        'display_link',
         'formatted_price',
         'short_description',
-        'category',
-        'subcategory',
+        'categories',
         'pub_date',
         'responded',
     )
     list_display_links = list_display
-    search_fields = ('title', 'description')
-    list_filter = ('category', 'subcategory', 'pub_date', 'responded')
+    search_fields = ('title', 'description', 'category')
+    list_filter = ('category', 'pub_date', 'responded')
+
+    @admin.display(description='Ссылка')
+    def display_link(self, obj: Project) -> str:
+        return format_html('<a href="{}" target="_blank" rel="noreferrer">перейти на fl.ru</a>', obj.link)
+
+    @admin.display(description='Категории')
+    def categories(self, obj: Project) -> str:
+        if not obj.category:
+            return '-'
+        parts = [obj.category.category_title or '']
+        if obj.category.subcategory_title:
+            parts.append(obj.category.subcategory_title)
+        return format_html('<span>{}</span>', format_html(' -><br>'.join(parts)))
 
     @admin.display(description='Описание')
     def short_description(self, obj):
@@ -90,6 +97,11 @@ class ProjectAdmin(admin.ModelAdmin):
     def get_urls(self):
         urls = super().get_urls()
         custom_urls = [
+            path(
+                '<int:project_id>/generate-response/',
+                self.admin_site.admin_view(self.generate_response_view),
+                name='generate-response',
+            ),
             path('start-parsing/', self.admin_site.admin_view(self.start_parsing_view), name='start-parsing'),
             path('stop-parsing/', self.admin_site.admin_view(self.stop_parsing_view), name='stop-parsing'),
         ]
@@ -101,9 +113,55 @@ class ProjectAdmin(admin.ModelAdmin):
         extra_context['parsing_status'] = ParsingStatus.get_instance()
         return super().changelist_view(request, extra_context)
 
+    def generate_response_view(self, request, project_id):
+        """Генерирует ответ от GPT для проекта"""
+        project = get_object_or_404(Project, pk=project_id)
+
+        try:
+            service = OpenAIService()
+            generated_response, knowledge_sections = service.generate_response(project)
+
+            # Сохраняем сгенерированный ответ
+            project.generated_response = generated_response
+            project.save()
+
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                # AJAX запрос - возвращаем JSON
+                return JsonResponse(
+                    {'success': True, 'message': f'Ответ успешно сгенерирован для проекта "{project.title[:50]}..."'}
+                )
+            else:
+                # Обычный запрос - показываем сообщение и редиректим
+                self.message_user(
+                    request,
+                    f'Ответ успешно сгенерирован для проекта "{project.title[:50]}..."',
+                    messages.SUCCESS,
+                )
+                return HttpResponseRedirect(reverse('admin:flru_project_change', args=[project_id]))
+
+        except Exception as e:
+            logger.error(f'Ошибка при генерации ответа для проекта {project_id}: {str(e)}', exc_info=True)
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                # AJAX запрос - возвращаем JSON с ошибкой
+                return JsonResponse({'success': False, 'message': f'Ошибка при генерации ответа: {str(e)}'})
+            else:
+                # Обычный запрос - показываем сообщение и редиректим
+                self.message_user(
+                    request,
+                    f'Ошибка при генерации ответа: {str(e)}',
+                    messages.ERROR,
+                )
+                return HttpResponseRedirect(reverse('admin:flru_project_change', args=[project_id]))
+
 
 @admin.register(ParsingStatus)
 class ParsingStatusAdmin(admin.ModelAdmin):
     list_display = ('id', 'is_active', 'last_run', 'next_run')
     list_display_links = list_display
     list_filter = ('last_run', 'next_run')
+
+
+@admin.register(Category)
+class NewCategoryAdmin(admin.ModelAdmin):
+    list_display = ('category_id', 'category_title', 'subcategory_id', 'subcategory_title', 'link')
+    list_display_links = list_display

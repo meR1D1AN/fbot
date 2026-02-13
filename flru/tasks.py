@@ -5,7 +5,7 @@ from celery import shared_task
 from django.utils import timezone
 
 from flru.models import ParsingStatus
-from flru.services.rss_pars import Parser
+from flru.services import DynamicParser
 
 logger = logging.getLogger(__name__)
 
@@ -29,8 +29,7 @@ def parse_rss_periodic():
         logger.info('Запуск автоматического парсинга RSS...')
 
         # Выполняем парсинг
-        projects_data = Parser.parse_all_projects()
-        saved_count = Parser.save_projects_to_db(projects_data)
+        projects_data = DynamicParser.parse_all_categories()
 
         # Обновляем статус
         now = timezone.now()
@@ -38,9 +37,11 @@ def parse_rss_periodic():
         status.next_run = now + timedelta(minutes=30)
         status.save()
 
-        logger.info(f'Автоматический парсинг завершен. Сохранено проектов: {saved_count}')
-
-        return f'Парсинг завершен. Сохранено: {saved_count}'
+        if projects_data:
+            summary = ', '.join(f'{title}: {count}' for title, count in projects_data.items())
+        else:
+            summary = 'ничего не добавлено'
+        return f'Парсинг завершен. Сохранено: {summary}'
 
     except Exception as e:
         logger.exception(f'Ошибка при автоматическом парсинге RSS: {e}')
@@ -68,8 +69,7 @@ def start_periodic_parsing():
 
         logger.info('Периодический парсинг включен')
 
-        # Запускаем первую задачу немедленно
-        parse_rss_periodic.apply_async(countdown=5)  # через 5 секунд
+        parse_rss_periodic.delay()
 
         return 'Парсинг включен'
 
@@ -107,3 +107,47 @@ def stop_periodic_parsing():
     except Exception as e:
         logger.exception(f'Ошибка при остановке периодического парсинга: {e}')
         return f'Ошибка: {str(e)}'
+
+
+@shared_task
+def generate_project_response(project_id: int) -> str:
+    """
+    Генерирует ответ на проект используя базу знаний и OpenAI.
+
+    Args:
+        project_id: ID проекта для генерации ответа
+
+    Returns:
+        Статус выполнения задачи
+    """
+    try:
+        from flru.models import Project
+        from gpt.services import OpenAIService
+
+        # Получаем проект
+        project = Project.objects.get(id=project_id)
+
+        # Инициализируем сервис OpenAI
+        openai_service = OpenAIService()
+
+        # Генерируем ответ
+        generated_response, knowledge_used = openai_service.generate_response(project)
+
+        # Сохраняем результат
+        project.generated_response = generated_response
+
+        project.save()
+
+        logger.info(f'Успешно сгенерирован ответ для проекта "{project.title[:50]}..."')
+
+        return f'Ответ сгенерирован. Использовано {len(knowledge_used)} разделов БЗ'
+
+    except Project.DoesNotExist:
+        error_msg = f'Проект с ID {project_id} не найден'
+        logger.error(error_msg)
+        return f'Ошибка: {error_msg}'
+
+    except Exception as e:
+        error_msg = f'Ошибка при генерации ответа для проекта {project_id}: {str(e)}'
+        logger.exception(error_msg)
+        return f'Ошибка: {error_msg}'

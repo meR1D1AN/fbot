@@ -10,7 +10,7 @@ services:
     volumes:
       - pokeball_pg_data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      test: ["CMD-SHELL", "pg_isready -U $POSTGRES_USER -d $POSTGRES_DB"]
       interval: 5s
       retries: 2
       timeout: 5s
@@ -34,7 +34,6 @@ services:
       - .env.prod
     command: >
       sh -c "uv run python3 manage.py collectstatic --noinput &&
-             uv run python3 manage.py makemigrations --noinput &&
              uv run python3 manage.py migrate &&
              uv run python3 manage.py csu &&
              uv run python3 manage.py runserver 0.0.0.0:${APP_PORT}"
