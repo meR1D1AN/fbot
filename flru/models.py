@@ -1,25 +1,26 @@
 import logging
 
 from django.db import models
+from django.utils.translation import gettext_lazy as _
 
-from base.models import NULLABLE, Base
+from base.models import NULLABLE, BaseModel
 
 logger = logging.getLogger(__name__)
 
 
-class Category(Base):
-    """Тест категория."""
+class Category(BaseModel):
+    """Категория."""
 
     link = models.URLField(
-        verbose_name='Ссылка на RSS ленту',
+        _('link rrs'),
         unique=True,
-        help_text='При сохранении автоматически заполнит все поля',
+        help_text=_('When saving, it will automatically fill in all fields'),
         **NULLABLE,
     )
-    category_id = models.PositiveIntegerField(verbose_name='id категории', **NULLABLE)
-    category_title = models.CharField(verbose_name='Название категории', max_length=120, **NULLABLE)
-    subcategory_id = models.PositiveIntegerField(verbose_name='id подкатегории', **NULLABLE)
-    subcategory_title = models.CharField(verbose_name='Название подкатегории', max_length=120, **NULLABLE)
+    category_id = models.PositiveIntegerField(_('id category'), **NULLABLE)
+    category_title = models.CharField(_('title category'), max_length=120, **NULLABLE)
+    subcategory_id = models.PositiveIntegerField(_('id subcategory'), **NULLABLE)
+    subcategory_title = models.CharField(_('title subcategory'), max_length=120, **NULLABLE)
 
     def __str__(self):
         if self.subcategory_title:
@@ -27,11 +28,11 @@ class Category(Base):
         return self.category_title or '-'
 
     class Meta:
-        verbose_name = 'Категория'
-        verbose_name_plural = 'Категории'
+        verbose_name = _('category')
+        verbose_name_plural = _('categories')
 
     def save(self, *args, **kwargs):
-        from flru.services import DynamicParser
+        from flru.services.rss_parse import DynamicParser
 
         should_parse_projects = False
         if self.link:
@@ -50,46 +51,44 @@ class Category(Base):
                 logger.exception(f'Ошибка при парсинге проекта: {e}')
 
 
-class Project(Base):
+class Project(BaseModel):
     """Модель проектов биржи fl.ru"""
 
-    pub_date = models.DateTimeField(verbose_name='Дата публикации')
-    title = models.CharField(verbose_name='Название', max_length=250)
-    price = models.PositiveIntegerField(verbose_name='Цена', **NULLABLE)
-    link = models.URLField(verbose_name='Ссылка на проект/работу', unique=True)
-    description = models.TextField(verbose_name='Описание')
+    pub_date = models.DateTimeField(_('publication date'))
+    title = models.CharField(_('title'), max_length=250)
+    price = models.PositiveIntegerField(_('price'), **NULLABLE)
+    link = models.URLField(_('link for project/work'), unique=True)
+    description = models.TextField(_('description'))
     category = models.ForeignKey(
-        Category, on_delete=models.SET_NULL, related_name='categories', verbose_name='Категория', **NULLABLE
+        Category, on_delete=models.SET_NULL, related_name='categories', verbose_name=_('category'), **NULLABLE
     )
-    responded = models.BooleanField(verbose_name='Откликались ли на проект?', default=False)
-    generated_response = models.TextField(verbose_name='Сгенерированный ответ', **NULLABLE)
+    responded = models.BooleanField(_('was there a response?'), default=False)
+    generated_response = models.TextField(_('answer gpt'), **NULLABLE)
 
     def __str__(self):
         return self.title
 
     class Meta:
-        verbose_name = 'Проект'
-        verbose_name_plural = 'Проекты'
+        verbose_name = _('project')
+        verbose_name_plural = _('projects')
 
 
-class ParsingStatus(Base):
+class ParsingStatus(BaseModel):
     """Модель для управления состоянием автоматического парсинга RSS"""
 
     is_active = models.BooleanField(
-        verbose_name='Автоматический парсинг активен',
+        _('automatic parsing is active'),
         default=False,
-        help_text='Включен ли автоматический парсинг RSS каждые 30 минут',
+        help_text=_('Is automatic RSS parsing enabled every 30 minutes?'),
     )
     last_run = models.DateTimeField(
-        verbose_name='Последний запуск', **NULLABLE, help_text='Время последнего выполнения автоматического парсинга'
+        _('last launch'), **NULLABLE, help_text=_('The time when automatic parsing was last performed')
     )
-    next_run = models.DateTimeField(
-        verbose_name='Следующий запуск', **NULLABLE, help_text='Время следующего планируемого запуска'
-    )
+    next_run = models.DateTimeField(_('next launch'), **NULLABLE, help_text=_('Time of the next planned launch'))
 
     class Meta:
-        verbose_name = 'Статус парсинга'
-        verbose_name_plural = 'Статус парсинга'
+        verbose_name = _('parsing status')
+        verbose_name_plural = _('parsing statuses')
 
     def __str__(self):
         status = 'Включен' if self.is_active else 'Выключен'

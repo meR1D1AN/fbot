@@ -8,7 +8,7 @@ from django.utils.html import format_html
 
 from flru.models import Category, ParsingStatus, Project
 from flru.tasks import start_periodic_parsing, stop_periodic_parsing
-from gpt.services import OpenAIService
+from knowledge_bases.services.llma_service import LlamaService
 
 logger = logging.getLogger(__name__)
 
@@ -118,23 +118,31 @@ class ProjectAdmin(admin.ModelAdmin):
         project = get_object_or_404(Project, pk=project_id)
 
         try:
-            service = OpenAIService()
-            generated_response, knowledge_sections = service.generate_response(project)
+            service = LlamaService()
+            generated_response = service.generate_answer(project.description)
 
             # Сохраняем сгенерированный ответ
             project.generated_response = generated_response
             project.save()
 
+            used_sources = 'база знаний LlamaIndex'
             if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
                 # AJAX запрос - возвращаем JSON
                 return JsonResponse(
-                    {'success': True, 'message': f'Ответ успешно сгенерирован для проекта "{project.title[:50]}..."'}
+                    {
+                        'success': True,
+                        'message': f'Ответ успешно сгенерирован для проекта "{project.title[:50]}..."',
+                        'sources': used_sources,
+                    }
                 )
             else:
                 # Обычный запрос - показываем сообщение и редиректим
                 self.message_user(
                     request,
-                    f'Ответ успешно сгенерирован для проекта "{project.title[:50]}..."',
+                    (
+                        f'Ответ успешно сгенерирован для проекта "{project.title[:50]}...". '
+                        f'Использованные разделы: {used_sources}'
+                    ),
                     messages.SUCCESS,
                 )
                 return HttpResponseRedirect(reverse('admin:flru_project_change', args=[project_id]))

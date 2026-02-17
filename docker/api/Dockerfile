@@ -1,4 +1,4 @@
-FROM ghcr.io/astral-sh/uv:0.10.0-python3.13-trixie-slim
+FROM ghcr.io/astral-sh/uv:0.10.3-python3.13-trixie
 
 RUN groupadd -g 1000 app_group && \
     useradd -r -u 1000 -g app_group -m -s /sbin/nologin app_user && \

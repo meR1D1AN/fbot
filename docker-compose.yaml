@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:18.1
+    image: pgvector/pgvector:pg18
     restart: unless-stopped
     container_name: pokeball_db
     env_file:
@@ -9,11 +9,13 @@ services:
       - "${POSTGRES_PORT}:${POSTGRES_PORT}"
     volumes:
       - pokeball_pg_data:/var/lib/postgresql
+      - ./docker/postgres-init-vector.sql:/docker-entrypoint-initdb.d/01-init-vector.sql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $POSTGRES_USER -d $POSTGRES_DB"]
       interval: 5s
-      retries: 2
+      retries: 5
       timeout: 5s
+      start_period: 22s
     networks:
       - pokeball
 

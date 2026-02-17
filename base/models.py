@@ -4,7 +4,7 @@ from django.utils.translation import gettext_lazy as _
 NULLABLE = {'blank': True, 'null': True}
 
 
-class Base(models.Model):
+class BaseModel(models.Model):
     """Базовый класс"""
 
     created = models.DateTimeField(_('created'), auto_now_add=True)

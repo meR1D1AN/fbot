@@ -1,0 +1,63 @@
+{% extends "admin/change_form.html" %}
+
+{% block submit_buttons_bottom %}
+{{ block.super }}
+{% if original %}
+<script type="text/javascript">
+django.jQuery(document).ready(function($) {
+    var urlParts = window.location.pathname.split('/');
+    var projectId = urlParts[4]; // /admin/flru/project/{id}/change/
+
+    if (projectId && !isNaN(projectId)) {
+        $('.submit-row').append(
+            '<input type="button" id="generate-gpt-btn" value="🎯 Сгенерировать GPT" ' +
+            'style="background: #79aec8; color: white; border: 1px solid #79aec8; padding: 8px 16px; margin-left: 10px; border-radius: 4px; cursor: pointer;">'
+        );
+
+        $('#generate-gpt-btn').click(function() {
+            var btn = $(this);
+            var originalText = btn.val();
+            btn.val('⏳ Генерирую...').prop('disabled', true);
+
+            $.ajax({
+                url: '/admin/flru/project/' + projectId + '/generate-response/',
+                type: 'GET',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                success: function(data) {
+                    if (data.success) {
+                        // Показываем сообщение об успехе
+                        showAdminMessage(data.message, 'success');
+                        // Перезагружаем страницу чтобы показать обновленный ответ
+                        setTimeout(function() {
+                            window.location.reload();
+                        }, 1500);
+                    } else {
+                        showAdminMessage(data.message, 'error');
+                        btn.val(originalText).prop('disabled', false);
+                    }
+                },
+                error: function(xhr) {
+                    showAdminMessage('Ошибка при генерации ответа', 'error');
+                    btn.val(originalText).prop('disabled', false);
+                }
+            });
+        });
+
+        function showAdminMessage(message, type) {
+            // Создаем сообщение в стиле Django admin
+            var messageClass = type === 'success' ? 'success' : 'error';
+            var messageHtml = '<ul class="messagelist"><li class="' + messageClass + '">' + message + '</li></ul>';
+            $('body').prepend(messageHtml);
+
+            // Автоматически скрываем сообщение через 5 секунд
+            setTimeout(function() {
+                $('.messagelist').fadeOut();
+            }, 5000);
+        }
+    }
+});
+</script>
+{% endif %}
+{% endblock %}
