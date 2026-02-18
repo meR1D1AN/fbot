@@ -4,8 +4,8 @@ from datetime import timedelta
 from celery import shared_task
 from django.utils import timezone
 
-from flru.models import ParsingStatus
-from flru.services.rss_parse import DynamicParser
+from flru.models import Category, ParsingStatus
+from flru.services.rss_parser import DynamicParser
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +34,7 @@ def parse_rss_periodic():
         else:
             summary = 'ничего не добавлено'
         return f'Парсинг завершен. Сохранено: {summary}'
+
     except Exception as e:
         logger.exception(f'Ошибка при автоматическом парсинге RSS: {e}')
         return f'Ошибка: {str(e)}'
@@ -87,32 +88,49 @@ def stop_periodic_parsing():
 
 
 @shared_task
-def generate_project_response(project_id: int) -> str:
+def parse_category_and_projects(category_id: int):
     """
-    Генерирует ответ на проект используя базу знаний и OpenAI.
-    Args:
-        project_id: ID проекта для генерации ответа
-    Returns:
-        Статус выполнения задачи
+    Задача для парсинга информации о категории и связанных проектов.
+    Запускается после сохранения Category модели.
     """
     try:
-        from flru.models import Project
-        from gpt.services import OpenAIService
+        category = Category.objects.get(id=category_id)
 
-        project = Project.objects.get(id=project_id)
-        openai_service = OpenAIService()
-        generated_response, knowledge_used = openai_service.generate_response(project)
-        project.generated_response = generated_response
-        project.save()
-        logger.info(f'Успешно сгенерирован ответ для проекта "{project.title[:50]}..."')
-        return f'Ответ сгенерирован. Использовано {len(knowledge_used)} разделов БЗ'
+        if not category.link:
+            logger.info(f'Категория {category_id} не имеет ссылки для парсинга')
+            return 'Нет ссылки для парсинга'
+        logger.info(f'Парсинг категории {category_id} по ссылке: {category.link}')
+        info = DynamicParser.parse_category(category.link)
+        logger.info(
+            f'Получена информация о категории: '
+            f'category_id={info.category_id}, '
+            f'category_title={info.category_title}, '
+            f'subcategory_id={info.subcategory_id}, '
+            f'subcategory_title={info.subcategory_title}'
+        )
 
-    except Project.DoesNotExist:
-        error_msg = f'Проект с ID {project_id} не найден'
-        logger.error(error_msg)
-        return f'Ошибка: {error_msg}'
+        updated_fields = []
 
+        for field, value in info.__dict__.items():
+            if value is not None and getattr(category, field) != value:
+                old_value = getattr(category, field)
+                setattr(category, field, value)
+                updated_fields.append(field)
+                logger.info(f'Поле {field}: {old_value} -> {value}')
+
+        if updated_fields:
+            category.save(update_fields=updated_fields)
+            logger.info(f'Обновлены поля категории {category_id}: {", ".join(updated_fields)}')
+        else:
+            logger.info(f'Нет полей для обновления категории {category_id}')
+
+        projects_count = DynamicParser._parse_link(category)
+        logger.info(f'Для категории {category_id} добавлено {projects_count} проектов')
+        return f'Категория обновлена, добавлено {projects_count} проектов'
+
+    except Category.DoesNotExist:
+        logger.error(f'Категория с id {category_id} не найдена')
+        return f'Категория {category_id} не найдена'
     except Exception as e:
-        error_msg = f'Ошибка при генерации ответа для проекта {project_id}: {str(e)}'
-        logger.exception(error_msg)
-        return f'Ошибка: {error_msg}'
+        logger.exception(f'Ошибка при парсинге категории {category_id}: {e}')
+        return f'Ошибка: {str(e)}'

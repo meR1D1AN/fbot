@@ -5,10 +5,12 @@ from django.http import HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.urls import path, reverse
 from django.utils.html import format_html
+from django.utils.translation import gettext_lazy as _
 
 from flru.models import Category, ParsingStatus, Project
+from flru.services.fl_description_parser import get_full_description, is_description_truncated
 from flru.tasks import start_periodic_parsing, stop_periodic_parsing
-from knowledge_bases.services.llma_service import LlamaService
+from gpt.services.llma_service import LlamaService
 
 logger = logging.getLogger(__name__)
 
@@ -29,11 +31,11 @@ class ProjectAdmin(admin.ModelAdmin):
     search_fields = ('title', 'description', 'category')
     list_filter = ('category', 'pub_date', 'responded')
 
-    @admin.display(description='Ссылка')
+    @admin.display(description=_('links'))
     def display_link(self, obj: Project) -> str:
         return format_html('<a href="{}" target="_blank" rel="noreferrer">перейти на fl.ru</a>', obj.link)
 
-    @admin.display(description='Категории')
+    @admin.display(description=_('categories'))
     def categories(self, obj: Project) -> str:
         if not obj.category:
             return '-'
@@ -42,19 +44,19 @@ class ProjectAdmin(admin.ModelAdmin):
             parts.append(obj.category.subcategory_title)
         return format_html('<span>{}</span>', format_html(' -><br>'.join(parts)))
 
-    @admin.display(description='Описание')
-    def short_description(self, obj):
+    @admin.display(description=_('descriptions'))
+    def short_description(self, obj: Project):
         if len(obj.description) > 59:
             return obj.description[:59] + '...'
         return obj.description
 
-    @admin.display(description='Цена', ordering='price')
+    @admin.display(description=_('price'), ordering='price')
     def formatted_price(self, obj: Project) -> str:
         if not obj.price:
             return 'по договорённости'
         return f'{obj.price:,}'.replace(',', ' ') + ' ₽'
 
-    def start_parsing_view(self, request):
+    def start_parsing_view(self, request) -> HttpResponseRedirect:
         """Включить автоматический парсинг"""
         try:
             result = start_periodic_parsing.apply_async()
@@ -94,7 +96,7 @@ class ProjectAdmin(admin.ModelAdmin):
             )
         return HttpResponseRedirect('../')
 
-    def get_urls(self):
+    def get_urls(self) -> list:
         urls = super().get_urls()
         custom_urls = [
             path(
@@ -113,13 +115,24 @@ class ProjectAdmin(admin.ModelAdmin):
         extra_context['parsing_status'] = ParsingStatus.get_instance()
         return super().changelist_view(request, extra_context)
 
-    def generate_response_view(self, request, project_id):
+    def generate_response_view(self, request, project_id) -> JsonResponse | HttpResponseRedirect:
         """Генерирует ответ от GPT для проекта"""
         project = get_object_or_404(Project, pk=project_id)
 
         try:
+            if is_description_truncated(project.description):
+                logger.info(f'Описание проекта {project_id} обрезано, получаем полное описание')
+                full_description = get_full_description(project.link)
+
+                if full_description and full_description != project.description:
+                    project.description = full_description
+                    project.save(update_fields=['description'])
+                    logger.info(f'Полное описание сохранено для проекта {project_id}')
+
             service = LlamaService()
-            generated_response = service.generate_answer(project.description)
+            generated_response = service.generate_answer(
+                project_title=project.title, project_description=project.description, project_price=project.price
+            )
 
             # Сохраняем сгенерированный ответ
             project.generated_response = generated_response

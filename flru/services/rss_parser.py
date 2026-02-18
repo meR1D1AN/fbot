@@ -55,8 +55,11 @@ class DynamicParser:
         )
 
     @staticmethod
-    def _parse_link(category: CategoryClass) -> int:
+    def _parse_link(category: Category) -> int:
         try:
+            logger.info(
+                f'Парсинг проектов для категории: {category.category_title or "без названия"} (ID: {category.id})'
+            )
             feed = DynamicParser.feed_link(category.link)
             projects_to_create = []
 
@@ -92,6 +95,9 @@ class DynamicParser:
                     continue
 
             Project.objects.bulk_create(projects_to_create, ignore_conflicts=True)
+            logger.info(
+                f'Создано {len(projects_to_create)} проектов для категории {category.category_title or category.id}'
+            )
             return len(projects_to_create)
 
         except Exception as e:

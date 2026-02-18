@@ -32,23 +32,13 @@ class Category(BaseModel):
         verbose_name_plural = _('categories')
 
     def save(self, *args, **kwargs):
-        from flru.services.rss_parse import DynamicParser
-
-        should_parse_projects = False
-        if self.link:
-            info = DynamicParser.parse_category(self.link)
-            for field, value in info.__dict__.items():
-                if value is not None:
-                    setattr(self, field, value)
-            should_parse_projects = True
-
+        is_new = self._state.adding
         super().save(*args, **kwargs)
 
-        if should_parse_projects:
-            try:
-                DynamicParser._parse_link(self)
-            except Exception as e:
-                logger.exception(f'Ошибка при парсинге проекта: {e}')
+        if is_new and self.link:
+            from flru.tasks import parse_category_and_projects
+
+            parse_category_and_projects.delay(self.id)
 
 
 class Project(BaseModel):
@@ -91,8 +81,8 @@ class ParsingStatus(BaseModel):
         verbose_name_plural = _('parsing statuses')
 
     def __str__(self):
-        status = 'Включен' if self.is_active else 'Выключен'
-        return f'Автоматический парсинг: {status}'
+        status = _('on') if self.is_active else _('off')
+        return f'Automatic parsing: {status}'
 
     @classmethod
     def get_instance(cls):

@@ -6,6 +6,9 @@
 .gigaide
 .ruff_cache
 .vscode
+.pre-commit-config.yaml
+.python-version
+readme_img
 __pycache__
 *.pyc
 *.pyo
